@@ -1,5 +1,6 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { ImageWithFallback } from "@/app/components/figma/ImageWithFallback";
+import { createStudent, createTeacher, getSchool, listSchools, login, logout, refreshSession, type CreateStudentRequest, type CreateTeacherRequest, type LoginResponse, type SchoolResponse } from "@/app/api";
 import logoImg from "@/imports/logo_AdaptIA-1.jpg";
 import {
   Users,
@@ -63,10 +64,12 @@ function LogoMark({ size = 32 }: { size?: number }) {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface Student {
-  id: number;
+  id: number | string;
   name: string;
   age: number;
   grade: string;
+  birthDate?: string;
+  schoolId?: string;
   neurodivergence: string[];
   email: string;
   phone: string;
@@ -79,7 +82,9 @@ interface Student {
 interface UserSession {
   name: string;
   role: string;
+  roleCode: string;
   school: string;
+  schoolId?: string;
   email: string;
   avatar: string;
 }
@@ -89,6 +94,7 @@ type ActiveView =
   | "students-list"
   | "students-new"
   | "students-detail"
+  | "teacher-new"
   | "adaptar"
   | "exercises";
 
@@ -107,14 +113,6 @@ interface ExerciseRecord {
 }
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const mockUser: UserSession = {
-  name: "Prof. Mariana Souza",
-  role: "Professora de Matemática",
-  school: "E.M. Dom Pedro II",
-  email: "mariana.souza@escola.edu.br",
-  avatar: "MS",
-};
 
 const mockStudents: Student[] = [
   {
@@ -160,18 +158,57 @@ const mockExercises: ExerciseRecord[] = [
 const neurodivergenceOptions = ["TDAH","TEA (Nível 1)","TEA (Nível 2)","TEA (Nível 3)","Dislexia","Discalculia","Disgrafia","Altas Habilidades","TOD","Ansiedade"];
 const gradeOptions = ["1º Ano","2º Ano","3º Ano","4º Ano","5º Ano","6º Ano A","6º Ano B","7º Ano A","7º Ano B","7º Ano C","8º Ano A","8º Ano B","8º Ano C","9º Ano A","9º Ano B"];
 
+function getUserSession(accessToken: string): UserSession {
+  const payloadPart = accessToken.split(".")[1];
+  if (!payloadPart) throw new Error("Token de acesso inválido.");
+
+  const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payloadPart.length / 4) * 4, "=");
+  const payloadBytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  const claims = JSON.parse(new TextDecoder().decode(payloadBytes)) as Record<string, unknown>;
+  const rawRole = claims.role ?? claims["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"];
+  const roleValue = Array.isArray(rawRole) ? rawRole[0] : rawRole;
+  const role = typeof roleValue === "string" ? roleValue : "Usuário";
+  const name = typeof claims.name === "string" ? claims.name : "Usuário";
+  const email = typeof claims.email === "string" ? claims.email : "";
+  const schoolId = typeof claims.school_id === "string" ? claims.school_id : undefined;
+  const roleLabels: Record<string, string> = {
+    SystemAdmin: "Administrador do sistema",
+    SchoolAdmin: "Administrador escolar",
+    Teacher: "Professor(a)",
+  };
+
+  return {
+    name,
+    role: roleLabels[role] ?? role,
+    roleCode: role,
+    school: schoolId ? "Carregando escola..." : "—",
+    schoolId,
+    email,
+    avatar: name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "U",
+  };
+}
+
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 
-function LoginScreen({ onLogin }: { onLogin: () => void }) {
+function LoginScreen({ onLogin, notice }: { onLogin: (session: LoginResponse) => void; notice: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => { setLoading(false); onLogin(); }, 1200);
+    setError("");
+    try {
+      const session = await login({ email, password });
+      onLogin(session);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível entrar.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -184,9 +221,14 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
         <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full opacity-10" style={{ background: "#f5c400" }} />
         <div className="absolute bottom-0 right-0 w-72 h-72 rounded-full opacity-5" style={{ background: "#f5c400", transform: "translate(30%,30%)" }} />
 
-        <div className="relative z-10 flex items-center gap-3">
-          <LogoMark size={44} />
-          <span className="text-xl font-bold tracking-tight" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>AdaptIA</span>
+        <div className="relative z-10 flex items-center gap-5">
+          <div className="w-24 h-24 flex-shrink-0 rounded-2xl overflow-hidden shadow-lg" style={{ background: "#f5c400" }}>
+            <ImageWithFallback src={logoImg} alt="Logo AdaptIA" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+          </div>
+          <div>
+            <span className="text-4xl font-bold leading-none" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>AdaptIA</span>
+            <p className="mt-2 text-sm" style={{ color: "#9a9a9e" }}>Plataforma de ensino inclusivo</p>
+          </div>
         </div>
 
         <div className="relative z-10 space-y-8">
@@ -221,15 +263,21 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
       <div className="flex-1 flex items-center justify-center p-5 sm:p-8 lg:p-12" style={{ background: "#f7f5f0" }}>
         <div className="w-full max-w-md">
           {/* Logo — mobile only */}
-          <div className="flex flex-col items-center gap-3 mb-8 lg:hidden">
-            <LogoMark size={64} />
-            <span className="text-xl font-bold" style={{ color: "#1c1c1e", fontFamily: "'Outfit', sans-serif" }}>AdaptIA</span>
-            <p className="text-xs text-center" style={{ color: "#9a9a9e" }}>Plataforma de ensino inclusivo com IA</p>
+          <div className="flex items-center justify-center gap-4 mb-8 lg:hidden">
+            <div className="w-20 h-20 flex-shrink-0 rounded-2xl overflow-hidden shadow-md" style={{ background: "#f5c400" }}>
+              <ImageWithFallback src={logoImg} alt="Logo AdaptIA" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+            </div>
+            <div className="text-left">
+              <span className="text-3xl font-bold leading-none" style={{ color: "#1c1c1e", fontFamily: "'Outfit', sans-serif" }}>AdaptIA</span>
+              <p className="mt-1 text-xs" style={{ color: "#6b6b70" }}>Plataforma de ensino inclusivo com IA</p>
+            </div>
           </div>
 
           <div className="mb-7">
             <h2 className="text-2xl sm:text-3xl font-bold mb-1.5" style={{ color: "#1c1c1e", fontFamily: "'Outfit', sans-serif" }}>Bem-vindo de volta</h2>
             <p className="text-sm" style={{ color: "#6b6b70" }}>Acesse sua conta para continuar</p>
+            {notice && <p role="status" className="mt-3 text-sm" style={{ color: "#9a6700" }}>{notice}</p>}
+            {error && <p role="alert" className="mt-3 text-sm" style={{ color: "#dc2626" }}>{error}</p>}
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -284,8 +332,7 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
           </form>
 
           <p className="mt-6 text-center text-xs" style={{ color: "#9a9a9e" }}>
-            Plataforma de uso exclusivo para docentes credenciados.{" "}
-            <span className="font-medium cursor-pointer" style={{ color: "#1c1c1e" }}>Suporte</span>
+            Plataforma de uso exclusivo para docentes credenciados.
           </p>
         </div>
       </div>
@@ -394,14 +441,15 @@ function TopBar({
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
 
 function Sidebar({
-  activeView, setActiveView, setSelectedStudentId, exerciseCount, open, onClose,
+  activeView, setActiveView, setSelectedStudentId, exerciseCount, open, onClose, canManageUsers,
 }: {
   activeView: ActiveView;
   setActiveView: (v: ActiveView) => void;
-  setSelectedStudentId: (id: number | null) => void;
+  setSelectedStudentId: (id: number | string | null) => void;
   exerciseCount: number;
   open: boolean;
   onClose: () => void;
+  canManageUsers: boolean;
 }) {
   const nav = (view: ActiveView, icon: React.ReactNode, label: string, badge?: number, onClick?: () => void) => {
     const active = activeView === view;
@@ -449,6 +497,7 @@ function Sidebar({
         <nav className="flex-1 p-3 space-y-1">
           {nav("home", <Home className="w-4 h-4 flex-shrink-0" />, "Início")}
           {nav("students-list", <Users className="w-4 h-4 flex-shrink-0" />, "Alunos", undefined, () => { setSelectedStudentId(null); setActiveView("students-list"); })}
+          {canManageUsers && nav("teacher-new", <UserPlus className="w-4 h-4 flex-shrink-0" />, "Professores")}
           {nav("adaptar", <Wand2 className="w-4 h-4 flex-shrink-0" />, "Adaptar")}
           {nav("exercises", <ClipboardList className="w-4 h-4 flex-shrink-0" />, "Exercícios", exerciseCount)}
         </nav>
@@ -468,7 +517,7 @@ function BottomNav({
 }: {
   activeView: ActiveView;
   setActiveView: (v: ActiveView) => void;
-  setSelectedStudentId: (id: number | null) => void;
+  setSelectedStudentId: (id: number | string | null) => void;
   exerciseCount: number;
 }) {
   const items = [
@@ -508,11 +557,12 @@ function BottomNav({
 // ─── Home Dashboard ───────────────────────────────────────────────────────────
 
 function HomeDashboard({
-  students, setActiveView, setSelectedStudentId,
+  students, setActiveView, setSelectedStudentId, canManageStudents,
 }: {
   students: Student[];
   setActiveView: (v: ActiveView) => void;
-  setSelectedStudentId: (id: number | null) => void;
+  setSelectedStudentId: (id: number | string | null) => void;
+  canManageStudents: boolean;
 }) {
   const stats = [
     { label: "Alunos", value: students.length, icon: Users, color: "#f5c400" },
@@ -576,8 +626,8 @@ function HomeDashboard({
         </div>
 
         {/* Quick actions */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <button
+        <div className={`grid grid-cols-1 ${canManageStudents ? "sm:grid-cols-2" : ""} gap-3 sm:gap-4`}>
+          {canManageStudents && <button
             className="rounded-2xl p-5 flex items-center justify-between text-left transition-all hover:opacity-90 active:scale-[0.98]"
             style={{ background: "linear-gradient(135deg,rgba(245,196,0,0.12),rgba(245,196,0,0.05))", border: "1px solid rgba(245,196,0,0.2)" }}
             onClick={() => { setSelectedStudentId(null); setActiveView("students-new"); }}>
@@ -588,7 +638,7 @@ function HomeDashboard({
             <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ml-3" style={{ background: "#f5c400" }}>
               <UserPlus className="w-5 h-5" style={{ color: "#1c1c1e" }} />
             </div>
-          </button>
+          </button>}
           <button
             className="rounded-2xl p-5 flex items-center justify-between text-left transition-all hover:opacity-90 active:scale-[0.98]"
             style={{ background: "linear-gradient(135deg,rgba(96,165,250,0.12),rgba(96,165,250,0.05))", border: "1px solid rgba(96,165,250,0.2)" }}
@@ -610,25 +660,40 @@ function HomeDashboard({
 // ─── Student Form ─────────────────────────────────────────────────────────────
 
 function StudentForm({
-  student, onSave, onCancel, onDelete, isNew,
+  student, onSave, onCancel, onDelete, isNew, schoolId, schools = [], canSelectSchool = false, schoolsLoading = false, schoolsError = "",
 }: {
-  student: Partial<Student>;
-  onSave: (data: Partial<Student>) => void;
+  student: Partial<Student> & { schoolId?: string };
+  onSave: (data: Partial<Student> & { schoolId?: string }) => Promise<void> | void;
   onCancel: () => void;
   onDelete?: () => void;
   isNew: boolean;
+  schoolId?: string;
+  schools?: SchoolResponse[];
+  canSelectSchool?: boolean;
+  schoolsLoading?: boolean;
+  schoolsError?: string;
 }) {
-  const [form, setForm] = useState<Partial<Student>>(student);
+  const [form, setForm] = useState<Partial<Student> & { schoolId?: string }>({ ...student, schoolId: student.schoolId ?? schoolId ?? "" });
   const [selectedTags, setSelectedTags] = useState<string[]>(student.neurodivergence || []);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const update = (key: keyof Student, value: string) => setForm((p) => ({ ...p, [key]: value }));
+  const update = (key: keyof Student | "schoolId", value: string) => setForm((p) => ({ ...p, [key]: value }));
   const toggleTag = (tag: string) => setSelectedTags((p) => p.includes(tag) ? p.filter((t) => t !== tag) : [...p, tag]);
 
-  const handleSave = () => {
-    onSave({ ...form, neurodivergence: selectedTags });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      await onSave({ ...form, neurodivergence: selectedTags });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível cadastrar o aluno.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const inputStyle = { background: "#323236", border: "1.5px solid rgba(245,196,0,0.1)", color: "#f0ede6", borderRadius: 12 };
@@ -690,9 +755,9 @@ function StudentForm({
                     placeholder="Nome do aluno" className="w-full px-4 py-3 text-sm outline-none" style={inputStyle} onFocus={onFocus} onBlur={onBlur} />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1.5" style={{ color: "#9a9a9e" }}>Idade</label>
-                  <input type="number" value={form.age || ""} onChange={(e) => update("age", e.target.value)}
-                    placeholder="Ex: 12" min={5} max={20} className="w-full px-4 py-3 text-sm outline-none" style={inputStyle} onFocus={onFocus} onBlur={onBlur} />
+                  <label className="block text-xs font-semibold mb-1.5" style={{ color: "#9a9a9e" }}>Data de nascimento</label>
+                  <input type="date" value={form.birthDate || ""} onChange={(e) => update("birthDate", e.target.value)}
+                    className="w-full px-4 py-3 text-sm outline-none" style={inputStyle} onFocus={onFocus} onBlur={onBlur} />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1.5" style={{ color: "#9a9a9e" }}>Turma</label>
@@ -702,6 +767,15 @@ function StudentForm({
                     {gradeOptions.map((g) => <option key={g} value={g}>{g}</option>)}
                   </select>
                 </div>
+                {isNew && canSelectSchool && <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1.5" style={{ color: "#9a9a9e" }}>Escola</label>
+                  <select required value={form.schoolId || ""} onChange={(e) => update("schoolId", e.target.value)} disabled={schoolsLoading}
+                    className="w-full px-4 py-3 text-sm outline-none" style={{ ...inputStyle, appearance: "none" as const }} onFocus={onFocus} onBlur={onBlur}>
+                    <option value="">{schoolsLoading ? "Carregando escolas..." : "Selecionar escola"}</option>
+                    {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+                  </select>
+                  {schoolsError && <p role="alert" className="mt-1.5 text-xs" style={{ color: "#f87171" }}>{schoolsError}</p>}
+                </div>}
               </div>
             </div>
 
@@ -711,14 +785,14 @@ function StudentForm({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="block text-xs font-semibold mb-1.5" style={{ color: "#9a9a9e" }}>
-                    <span className="flex items-center gap-1.5"><Mail className="w-3 h-3" /> E-mail</span>
+                    <span className="flex items-center gap-1.5"><Mail className="w-3 h-3" /> E-mail do responsável</span>
                   </label>
                   <input type="email" value={form.email || ""} onChange={(e) => update("email", e.target.value)}
                     placeholder="email@exemplo.com" className="w-full px-4 py-3 text-sm outline-none" style={inputStyle} onFocus={onFocus} onBlur={onBlur} />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1.5" style={{ color: "#9a9a9e" }}>
-                    <span className="flex items-center gap-1.5"><Phone className="w-3 h-3" /> Telefone</span>
+                    <span className="flex items-center gap-1.5"><Phone className="w-3 h-3" /> Telefone do responsável</span>
                   </label>
                   <input type="tel" value={form.phone || ""} onChange={(e) => update("phone", e.target.value)}
                     placeholder="(11) 99999-9999" className="w-full px-4 py-3 text-sm outline-none" style={inputStyle} onFocus={onFocus} onBlur={onBlur} />
@@ -765,16 +839,17 @@ function StudentForm({
 
           {/* Action bar */}
           <div className="flex items-center justify-end gap-3 px-4 sm:px-6 py-4" style={{ borderTop: "1px solid rgba(245,196,0,0.08)" }}>
+            {error && <p role="alert" className="mr-auto text-xs" style={{ color: "#f87171" }}>{error}</p>}
             <button onClick={onCancel}
               className="hidden sm:flex items-center px-5 py-2.5 rounded-xl text-sm font-medium transition-all hover:opacity-80"
               style={{ background: "rgba(239,68,68,0.1)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)" }}>
               Cancelar
             </button>
-            <button onClick={handleSave}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:opacity-90"
+            <button onClick={handleSave} disabled={saving}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-60"
               style={{ background: "#3b82f6", color: "#ffffff" }}>
               <Save className="w-4 h-4" />
-              {saved ? "Salvo!" : isNew ? "Cadastrar Aluno" : "Salvar"}
+              {saving ? "Enviando..." : saved ? "Salvo!" : isNew ? "Cadastrar Aluno" : "Salvar"}
             </button>
           </div>
         </div>
@@ -783,14 +858,117 @@ function StudentForm({
   );
 }
 
+function TeacherRegistrationForm({
+  onSubmit, onCancel, schoolId, schools = [], canSelectSchool = false, schoolsLoading = false, schoolsError = "",
+}: {
+  onSubmit: (payload: CreateTeacherRequest) => Promise<void>;
+  onCancel: () => void;
+  schoolId?: string;
+  schools?: SchoolResponse[];
+  canSelectSchool?: boolean;
+  schoolsLoading?: boolean;
+  schoolsError?: string;
+}) {
+  const [form, setForm] = useState({ name: "", email: "", cpf: "", password: "", schoolId: schoolId ?? "", subjects: "", academicYears: "" });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const inputStyle = { background: "#323236", border: "1.5px solid rgba(245,196,0,0.1)", color: "#f0ede6", borderRadius: 12 };
+
+  const update = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const splitValues = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setSaved(false);
+    try {
+      await onSubmit({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        cpf: form.cpf,
+        password: form.password,
+        schoolId: form.schoolId.trim(),
+        subjects: splitValues(form.subjects),
+        academicYears: splitValues(form.academicYears),
+      });
+      setSaved(true);
+      setForm({ name: "", email: "", cpf: "", password: "", schoolId: schoolId ?? "", subjects: "", academicYears: "" });
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível cadastrar o professor.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className="max-w-2xl mx-auto">
+        <div className="flex items-center gap-3 mb-6 sm:mb-8">
+          <button onClick={onCancel} className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ color: "#9a9a9e", background: "#28282c" }} aria-label="Voltar">
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Cadastrar Professor</h1>
+            <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>Dados de acesso e atuação</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="rounded-2xl p-4 sm:p-6 space-y-4" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.1)" }}>
+          {([
+            ["name", "Nome completo", "text"],
+            ["email", "E-mail", "email"],
+            ["cpf", "CPF", "text"],
+            ["password", "Senha (mínimo 6 caracteres)", "password"],
+            ["subjects", "Matérias (separadas por vírgula)", "text"],
+            ["academicYears", "Anos letivos (separados por vírgula)", "text"],
+          ] as const).map(([key, label, type]) => (
+            <label key={key} className="block text-xs font-semibold" style={{ color: "#9a9a9e" }}>
+              {label}
+              <input
+                type={type}
+                value={form[key]}
+                onChange={(event) => update(key, event.target.value)}
+                required
+                minLength={key === "password" ? 6 : undefined}
+                className="mt-1.5 w-full px-4 py-3 text-sm outline-none"
+                style={inputStyle}
+              />
+            </label>
+          ))}
+          {canSelectSchool && <label className="block text-xs font-semibold" style={{ color: "#9a9a9e" }}>
+            Escola
+            <select required value={form.schoolId} onChange={(event) => update("schoolId", event.target.value)} disabled={schoolsLoading}
+              className="mt-1.5 w-full px-4 py-3 text-sm outline-none" style={{ ...inputStyle, appearance: "none" as const }}>
+              <option value="">{schoolsLoading ? "Carregando escolas..." : "Selecionar escola"}</option>
+              {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+            </select>
+            {schoolsError && <span role="alert" className="block mt-1.5 text-xs" style={{ color: "#f87171" }}>{schoolsError}</span>}
+          </label>}
+          {error && <p role="alert" className="text-sm" style={{ color: "#f87171" }}>{error}</p>}
+          {saved && <p role="status" className="text-sm" style={{ color: "#34d399" }}>Professor cadastrado com sucesso.</p>}
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onCancel} className="px-4 py-2.5 rounded-xl text-sm font-medium" style={{ color: "#9a9a9e", background: "#323236" }}>Cancelar</button>
+            <button type="submit" disabled={saving} className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-60" style={{ background: "#3b82f6", color: "#ffffff" }}>
+              <UserPlus className="w-4 h-4" />{saving ? "Enviando..." : "Cadastrar Professor"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 // ─── Student List ─────────────────────────────────────────────────────────────
 
 function StudentList({
-  students, setActiveView, setSelectedStudentId,
+  students, setActiveView, setSelectedStudentId, canManageStudents,
 }: {
   students: Student[];
   setActiveView: (v: ActiveView) => void;
-  setSelectedStudentId: (id: number | null) => void;
+  setSelectedStudentId: (id: number | string | null) => void;
+  canManageStudents: boolean;
 }) {
   const [search, setSearch] = useState("");
   const filtered = students.filter((s) =>
@@ -807,13 +985,13 @@ function StudentList({
             <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Alunos</h1>
             <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>{students.length} cadastrado{students.length !== 1 ? "s" : ""}</p>
           </div>
-          <button onClick={() => { setSelectedStudentId(null); setActiveView("students-new"); }}
+          {canManageStudents && <button onClick={() => { setSelectedStudentId(null); setActiveView("students-new"); }}
             className="flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:opacity-90 flex-shrink-0"
             style={{ background: "#f5c400", color: "#1c1c1e" }}>
             <UserPlus className="w-4 h-4" />
             <span className="hidden sm:inline">Novo aluno</span>
             <span className="sm:hidden">Novo</span>
-          </button>
+          </button>}
         </div>
 
         <div className="relative mb-4 sm:mb-6">
@@ -865,7 +1043,7 @@ function StudentList({
             <div className="text-center py-16">
               <Users className="w-10 h-10 mx-auto mb-3" style={{ color: "#4a4a50" }} />
               <p className="text-sm font-medium" style={{ color: "#9a9a9e" }}>Nenhum aluno encontrado</p>
-              <p className="text-xs mt-1" style={{ color: "#4a4a50" }}>Tente outro termo ou cadastre um novo aluno</p>
+              <p className="text-xs mt-1" style={{ color: "#4a4a50" }}>{canManageStudents ? "Tente outro termo ou cadastre um novo aluno" : "Tente outro termo de busca"}</p>
             </div>
           )}
         </div>
@@ -887,7 +1065,7 @@ function AdaptarView({
 }) {
   const [step, setStep] = useState<AdaptarStep>("config");
   const [mode, setMode] = useState<AdaptarMode>("student");
-  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<number | string | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -1465,29 +1643,184 @@ function ExercisesView({
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
+  const [authSession, setAuthSession] = useState<LoginResponse | null>(null);
+  const [user, setUser] = useState<UserSession | null>(null);
+  const [authMessage, setAuthMessage] = useState("");
+  const [schools, setSchools] = useState<SchoolResponse[]>([]);
+  const [schoolsLoading, setSchoolsLoading] = useState(false);
+  const [schoolsError, setSchoolsError] = useState("");
   const [activeView, setActiveView] = useState<ActiveView>("home");
   const [students, setStudents] = useState<Student[]>(mockStudents);
-  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<number | string | null>(null);
   const [exercises, setExercises] = useState<ExerciseRecord[]>(mockExercises);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null;
+  const canManageUsers = user?.roleCode === "SchoolAdmin" || user?.roleCode === "SystemAdmin";
 
-  const handleSaveStudent = (data: Partial<Student>) => {
-    if (selectedStudentId) {
-      setStudents((prev) => prev.map((s) => s.id === selectedStudentId ? { ...s, ...data } : s));
-    } else {
-      const initials = ((data.name || "??").split(" ").map((n: string) => n[0]).slice(0, 2).join("")).toUpperCase();
-      const newStudent: Student = {
-        id: Date.now(), name: data.name || "Sem nome", age: Number(data.age) || 0,
-        grade: data.grade || "", neurodivergence: data.neurodivergence || [],
-        email: data.email || "", phone: data.phone || "", guardianName: data.guardianName || "",
-        observations: data.observations || "", enrolledAt: new Date().toISOString().split("T")[0], avatar: initials,
-      };
-      setStudents((prev) => [...prev, newStudent]);
-      setSelectedStudentId(newStudent.id);
-      setActiveView("students-detail");
+  const handleLogin = (session: LoginResponse) => {
+    try {
+      const authenticatedUser = getUserSession(session.accessToken);
+      setAuthSession(session);
+      setUser(authenticatedUser);
+      setAuthMessage("");
+      setLoggedIn(true);
+
+      if (authenticatedUser.schoolId) {
+        void getSchool(authenticatedUser.schoolId, session.accessToken)
+          .then((school) => setUser((current) => current ? { ...current, school: school.name } : current))
+          .catch(() => setUser((current) => current?.school === "Carregando escola..." ? { ...current, school: authenticatedUser.schoolId! } : current));
+      }
+    } catch (sessionError) {
+      setAuthMessage(sessionError instanceof Error ? sessionError.message : "Não foi possível iniciar a sessão.");
     }
+  };
+
+  useEffect(() => {
+    if (!authSession) return;
+
+    const refreshTimeout = window.setTimeout(() => {
+      void refreshSession(authSession.refreshToken)
+        .then((renewedSession) => {
+          const renewedUser = getUserSession(renewedSession.accessToken);
+          setAuthSession(renewedSession);
+          setUser((current) => current
+            ? { ...renewedUser, school: current.school === "Carregando escola..." ? renewedUser.school : current.school }
+            : renewedUser);
+
+          if (renewedUser.schoolId) {
+            void getSchool(renewedUser.schoolId, renewedSession.accessToken)
+              .then((school) => setUser((current) => current ? { ...current, school: school.name } : current))
+              .catch(() => setUser((current) => current?.school === "Carregando escola..." ? { ...current, school: renewedUser.schoolId! } : current));
+          }
+        })
+        .catch(() => {
+          setAuthSession(null);
+          setUser(null);
+          setLoggedIn(false);
+          setAuthMessage("Sua sessão expirou. Entre novamente.");
+        });
+    }, Math.max(authSession.expiresIn * 1000 - 30_000, 0));
+
+    return () => window.clearTimeout(refreshTimeout);
+  }, [authSession]);
+
+  useEffect(() => {
+    if (!authSession || user?.roleCode !== "SystemAdmin") {
+      setSchools([]);
+      setSchoolsLoading(false);
+      setSchoolsError("");
+      return;
+    }
+
+    let isActive = true;
+    setSchoolsLoading(true);
+    setSchoolsError("");
+
+    void listSchools(authSession.accessToken)
+      .then((result) => {
+        if (isActive) setSchools(result);
+      })
+      .catch((requestError) => {
+        if (!isActive) return;
+        setSchools([]);
+        setSchoolsError(requestError instanceof Error ? requestError.message : "Não foi possível carregar as escolas.");
+      })
+      .finally(() => {
+        if (isActive) setSchoolsLoading(false);
+      });
+
+    return () => { isActive = false; };
+  }, [authSession, user?.roleCode]);
+
+  const handleLogout = async () => {
+    const currentSession = authSession;
+    setAuthSession(null);
+    setUser(null);
+    setLoggedIn(false);
+    setActiveView("home");
+    setAuthMessage("");
+
+    if (!currentSession) return;
+
+    try {
+      await logout(currentSession.accessToken);
+    } catch {
+      try {
+        const renewedSession = await refreshSession(currentSession.refreshToken);
+        await logout(renewedSession.accessToken);
+      } catch {
+        // The local session is already cleared; the server may be unavailable.
+      }
+    }
+  };
+
+  const resolveSchoolId = (selectedSchoolId?: string) => {
+    const schoolId = user?.roleCode === "SchoolAdmin" ? user.schoolId : selectedSchoolId;
+    if (!schoolId) {
+      throw new Error(user?.roleCode === "SchoolAdmin"
+        ? "Esta conta não está vinculada a uma escola."
+        : "Selecione uma escola para continuar.");
+    }
+    return schoolId;
+  };
+
+  const handleSaveStudent = async (data: Partial<Student> & { schoolId?: string }) => {
+    if (selectedStudentId === null && !canManageUsers) {
+      throw new Error("Apenas administradores escolares podem cadastrar alunos.");
+    }
+
+    if (selectedStudentId !== null) {
+      setStudents((prev) => prev.map((s) => s.id === selectedStudentId ? { ...s, ...data } : s));
+      return;
+    }
+
+    if (!authSession) throw new Error("Faça login novamente para cadastrar o aluno.");
+
+    const payload: CreateStudentRequest = {
+      name: data.name?.trim() || "",
+      schoolId: resolveSchoolId(data.schoolId),
+      academicYear: data.grade || "",
+      birthDate: data.birthDate || null,
+      guardianName: data.guardianName || null,
+      guardianPhone: data.phone || null,
+      guardianEmail: data.email || null,
+      observedNeurodivergence: data.neurodivergence?.join(", ") || null,
+      generalNotes: data.observations || null,
+    };
+    const result = await createStudent(payload, authSession.accessToken);
+    const initials = result.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+    const birthDate = data.birthDate || undefined;
+    const birthDateValue = birthDate ? new Date(`${birthDate}T00:00:00`) : null;
+    const age = birthDateValue
+      ? new Date().getFullYear() - birthDateValue.getFullYear() - (new Date() < new Date(new Date().getFullYear(), birthDateValue.getMonth(), birthDateValue.getDate()) ? 1 : 0)
+      : 0;
+    const newStudent: Student = {
+      id: result.studentId,
+      name: result.name,
+      age,
+      grade: result.academicYear,
+      birthDate,
+      schoolId: result.schoolId,
+      neurodivergence: data.neurodivergence || [],
+      email: data.email || "",
+      phone: data.phone || "",
+      guardianName: data.guardianName || "",
+      observations: data.observations || "",
+      enrolledAt: new Date().toISOString().split("T")[0],
+      avatar: initials,
+    };
+    setStudents((prev) => [...prev, newStudent]);
+    setSelectedStudentId(newStudent.id);
+    setActiveView("students-detail");
+  };
+
+  const handleCreateTeacher = async (payload: CreateTeacherRequest) => {
+    if (!canManageUsers) {
+      throw new Error("Apenas administradores escolares podem cadastrar professores.");
+    }
+    if (!authSession) throw new Error("Faça login novamente para cadastrar o professor.");
+    await createTeacher({ ...payload, schoolId: resolveSchoolId(payload.schoolId) }, authSession.accessToken);
   };
 
   const handleDeleteStudent = () => {
@@ -1501,12 +1834,12 @@ export default function App() {
   const exerciseCount = exercises.filter((e) => e.status === "completed").length;
 
   if (!loggedIn) {
-    return <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}><LoginScreen onLogin={() => setLoggedIn(true)} /></div>;
+    return <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}><LoginScreen onLogin={handleLogin} notice={authMessage} /></div>;
   }
 
   return (
     <div className="h-screen flex flex-col overflow-hidden" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", background: "#1c1c1e" }}>
-      <TopBar user={mockUser} onLogout={() => setLoggedIn(false)} onMenuToggle={() => setSidebarOpen(true)} />
+      {user && <TopBar user={user} onLogout={handleLogout} onMenuToggle={() => setSidebarOpen(true)} />}
 
       <div className="flex flex-1 overflow-hidden">
         <Sidebar
@@ -1516,13 +1849,33 @@ export default function App() {
           exerciseCount={exerciseCount}
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
+          canManageUsers={canManageUsers}
         />
 
         <main className="flex-1 flex flex-col overflow-hidden" style={{ background: "#1c1c1e" }}>
           <div className="flex-1 flex overflow-hidden">
-            {activeView === "home" && <HomeDashboard students={students} setActiveView={setActiveView} setSelectedStudentId={setSelectedStudentId} />}
-            {activeView === "students-list" && <StudentList students={students} setActiveView={setActiveView} setSelectedStudentId={setSelectedStudentId} />}
-            {activeView === "students-new" && <StudentForm student={{}} isNew={true} onSave={handleSaveStudent} onCancel={() => setActiveView("home")} />}
+            {activeView === "home" && <HomeDashboard students={students} setActiveView={setActiveView} setSelectedStudentId={setSelectedStudentId} canManageStudents={canManageUsers} />}
+            {activeView === "students-list" && <StudentList students={students} setActiveView={setActiveView} setSelectedStudentId={setSelectedStudentId} canManageStudents={canManageUsers} />}
+            {activeView === "students-new" && canManageUsers && <StudentForm
+              student={{}}
+              isNew={true}
+              onSave={handleSaveStudent}
+              onCancel={() => setActiveView("home")}
+              schoolId={user?.roleCode === "SchoolAdmin" ? user.schoolId : undefined}
+              schools={schools}
+              canSelectSchool={user?.roleCode === "SystemAdmin"}
+              schoolsLoading={schoolsLoading}
+              schoolsError={schoolsError}
+            />}
+            {activeView === "teacher-new" && canManageUsers && <TeacherRegistrationForm
+              onSubmit={handleCreateTeacher}
+              onCancel={() => setActiveView("home")}
+              schoolId={user?.roleCode === "SchoolAdmin" ? user.schoolId : undefined}
+              schools={schools}
+              canSelectSchool={user?.roleCode === "SystemAdmin"}
+              schoolsLoading={schoolsLoading}
+              schoolsError={schoolsError}
+            />}
             {activeView === "students-detail" && selectedStudent && (
               <StudentForm student={selectedStudent} isNew={false} onSave={handleSaveStudent} onCancel={() => setActiveView("students-list")} onDelete={handleDeleteStudent} />
             )}
