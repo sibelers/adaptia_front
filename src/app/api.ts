@@ -44,6 +44,19 @@ export interface CreateStudentResponse {
   schoolId: string;
 }
 
+export interface StudentResponse {
+  studentId: string;
+  name: string;
+  academicYear: string;
+  schoolId: string;
+  birthDate?: string | null;
+  observedNeurodivergence?: string | null;
+  guardianName?: string | null;
+  guardianPhone?: string | null;
+  guardianEmail?: string | null;
+  generalNotes?: string | null;
+}
+
 export interface CreateTeacherRequest {
   name: string;
   email: string;
@@ -116,6 +129,10 @@ export function listSchools(accessToken: string): Promise<SchoolResponse[]> {
 
 export function createStudent(payload: CreateStudentRequest, accessToken: string): Promise<CreateStudentResponse> {
   return request<CreateStudentResponse>("/students", { method: "POST", body: JSON.stringify(payload) }, accessToken);
+}
+
+export function listStudents(schoolId: string, accessToken: string): Promise<StudentResponse[]> {
+  return request<StudentResponse[]>(`/students?schoolId=${encodeURIComponent(schoolId)}`, { method: "GET" }, accessToken);
 }
 
 export function createTeacher(payload: CreateTeacherRequest, accessToken: string): Promise<CreateTeacherResponse> {

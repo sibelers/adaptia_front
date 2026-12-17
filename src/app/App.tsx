@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { ImageWithFallback } from "@/app/components/figma/ImageWithFallback";
-import { createStudent, createTeacher, getSchool, listSchools, login, logout, refreshSession, type CreateStudentRequest, type CreateTeacherRequest, type LoginResponse, type SchoolResponse } from "@/app/api";
+import { createStudent, createTeacher, getSchool, listSchools, listStudents, login, logout, refreshSession, type CreateStudentRequest, type CreateTeacherRequest, type LoginResponse, type SchoolResponse, type StudentResponse } from "@/app/api";
 import logoImg from "@/imports/logo_AdaptIA-1.jpg";
 import {
   Users,
@@ -114,37 +114,6 @@ interface ExerciseRecord {
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
-const mockStudents: Student[] = [
-  {
-    id: 1, name: "Lucas Ferreira", age: 12, grade: "7º Ano A",
-    neurodivergence: ["TDAH", "Dislexia"], email: "lucas.ferreira@email.com",
-    phone: "(11) 98765-4321", guardianName: "Ana Ferreira",
-    observations: "Lucas tem dificuldade com concentração prolongada. Responde bem a atividades curtas e variadas.",
-    enrolledAt: "2024-02-10", avatar: "LF",
-  },
-  {
-    id: 2, name: "Beatriz Santos", age: 11, grade: "6º Ano B",
-    neurodivergence: ["TEA (Nível 1)"], email: "beatriz.santos@email.com",
-    phone: "(11) 91234-5678", guardianName: "Carlos Santos",
-    observations: "Beatriz apresenta habilidades excepcionais em lógica e padrões. Prefere instruções claras e sequenciais.",
-    enrolledAt: "2024-02-12", avatar: "BS",
-  },
-  {
-    id: 3, name: "Pedro Almeida", age: 13, grade: "8º Ano C",
-    neurodivergence: ["Dislexia", "Discalculia"], email: "pedro.almeida@email.com",
-    phone: "(11) 93456-7890", guardianName: "Maria Almeida",
-    observations: "Pedro se beneficia de conteúdo em áudio e material audiovisual. Demonstra criatividade excepcional.",
-    enrolledAt: "2024-03-01", avatar: "PA",
-  },
-  {
-    id: 4, name: "Sofia Lima", age: 12, grade: "7º Ano B",
-    neurodivergence: ["TDAH"], email: "sofia.lima@email.com",
-    phone: "(11) 94567-8901", guardianName: "Roberto Lima",
-    observations: "Sofia tem energia elevada e precisa de pausas frequentes. Aprende melhor com atividades práticas.",
-    enrolledAt: "2024-03-15", avatar: "SL",
-  },
-];
-
 const mockExercises: ExerciseRecord[] = [
   { id: 1, createdAt: "2025-08-12T08:14:00", studentName: "Lucas Ferreira", studentAvatar: "LF", neurodivergence: ["TDAH", "Dislexia"], originalName: "lista_matematica_7ano.jpg", originalPreview: null, adaptedAt: "2025-08-12T08:14:52", status: "completed", strategy: "Fragmentação de tarefas · Suporte visual", duration: "52 seg" },
   { id: 2, createdAt: "2025-08-11T14:30:00", studentName: "Beatriz Santos", studentAvatar: "BS", neurodivergence: ["TEA (Nível 1)"], originalName: "prova_portugues_6ano.png", originalPreview: null, adaptedAt: "2025-08-11T14:31:10", status: "completed", strategy: "Sequenciamento claro · Instruções objetivas", duration: "1 min 10 seg" },
@@ -155,8 +124,39 @@ const mockExercises: ExerciseRecord[] = [
   { id: 7, createdAt: "2025-08-07T08:55:00", studentName: "Lucas Ferreira", studentAvatar: "LF", neurodivergence: ["TDAH", "Dislexia"], originalName: "lista_verbos_7ano.jpg", originalPreview: null, adaptedAt: "2025-08-07T08:56:30", status: "failed", strategy: "—", duration: "—" },
 ];
 
+const mockActivityAdaptedCount = 24;
+const mockAssessmentAdaptedCount = 8;
+
 const neurodivergenceOptions = ["TDAH","TEA (Nível 1)","TEA (Nível 2)","TEA (Nível 3)","Dislexia","Discalculia","Disgrafia","Altas Habilidades","TOD","Ansiedade"];
 const gradeOptions = ["1º Ano","2º Ano","3º Ano","4º Ano","5º Ano","6º Ano A","6º Ano B","7º Ano A","7º Ano B","7º Ano C","8º Ano A","8º Ano B","8º Ano C","9º Ano A","9º Ano B"];
+
+function mapStudentResponse(response: StudentResponse): Student {
+  const birthDate = response.birthDate ?? undefined;
+  const birthDateValue = birthDate ? new Date(`${birthDate.split("T")[0]}T00:00:00`) : null;
+  const age = birthDateValue
+    ? new Date().getFullYear() - birthDateValue.getFullYear() - (new Date() < new Date(new Date().getFullYear(), birthDateValue.getMonth(), birthDateValue.getDate()) ? 1 : 0)
+    : 0;
+  const neurodivergence = response.observedNeurodivergence
+    ?.split(",")
+    .map((item) => item.trim())
+    .filter(Boolean) ?? [];
+
+  return {
+    id: response.studentId,
+    name: response.name,
+    age,
+    grade: response.academicYear,
+    birthDate,
+    schoolId: response.schoolId,
+    neurodivergence,
+    email: response.guardianEmail ?? "",
+    phone: response.guardianPhone ?? "",
+    guardianName: response.guardianName ?? "",
+    observations: response.generalNotes ?? "",
+    enrolledAt: "",
+    avatar: response.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase(),
+  };
+}
 
 function getUserSession(accessToken: string): UserSession {
   const payloadPart = accessToken.split(".")[1];
@@ -557,30 +557,54 @@ function BottomNav({
 // ─── Home Dashboard ───────────────────────────────────────────────────────────
 
 function HomeDashboard({
-  students, setActiveView, setSelectedStudentId, canManageStudents,
+  students, setActiveView, setSelectedStudentId, canManageStudents, userName, studentsLoading, studentsError,
 }: {
   students: Student[];
   setActiveView: (v: ActiveView) => void;
   setSelectedStudentId: (id: number | string | null) => void;
   canManageStudents: boolean;
+  userName: string;
+  studentsLoading: boolean;
+  studentsError: string;
 }) {
+  const currentDate = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+  const formattedDate = currentDate.charAt(0).toUpperCase() + currentDate.slice(1);
   const stats = [
-    { label: "Alunos", value: students.length, icon: Users, color: "#f5c400" },
-    { label: "Diagnósticos", value: 5, icon: Brain, color: "#60a5fa" },
-    { label: "Adaptados", value: 24, icon: Wand2, color: "#34d399" },
-    { label: "Avaliações", value: 8, icon: GraduationCap, color: "#f472b6" },
+    { label: "Alunos", value: studentsLoading ? "…" : studentsError ? "—" : students.length, icon: Users, color: "#f5c400" },
+    { label: "Total Exercícios Adaptados", value: mockActivityAdaptedCount + mockAssessmentAdaptedCount, icon: Wand2, color: "#60a5fa" },
+    { label: "Atividades Adaptadas", value: mockActivityAdaptedCount, icon: BookOpen, color: "#34d399" },
+    { label: "Avaliações Adaptadas", value: mockAssessmentAdaptedCount, icon: GraduationCap, color: "#f472b6" },
   ];
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
       <div className="max-w-4xl mx-auto">
-        <div className="mb-6 sm:mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>
-            Olá, Mariana! 👋
-          </h1>
-          <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>
-            Terça-feira, 12 de agosto de 2025 · Bem-vinda ao AdaptIA
-          </p>
+        <div className="grid grid-cols-2 sm:grid-cols-8 gap-3 sm:gap-4 mb-6 sm:mb-8">
+          <div className="col-span-2 sm:col-span-8 flex flex-col justify-center">
+            <h1 className="text-2xl sm:text-3xl font-bold mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>
+              Olá, {userName}! 👋
+            </h1>
+            <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>
+              {formattedDate}
+            </p>
+          </div>
+          <button
+            className="col-span-2 sm:col-span-8 rounded-2xl p-4 sm:p-5 flex items-center justify-between text-left transition-all hover:opacity-90 active:scale-[0.98]"
+            style={{ background: "linear-gradient(135deg,rgba(96,165,250,0.12),rgba(96,165,250,0.05))", border: "1px solid rgba(96,165,250,0.2)" }}
+            onClick={() => setActiveView("adaptar")}>
+            <div>
+              <h3 className="font-semibold text-sm mb-0.5" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Adaptar exercício</h3>
+              <p className="text-xs" style={{ color: "#9a9a9e" }}>Envie uma imagem para a IA adaptar</p>
+            </div>
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ml-3" style={{ background: "#3b82f6" }}>
+              <Wand2 className="w-5 h-5" style={{ color: "#ffffff" }} />
+            </div>
+          </button>
         </div>
 
         {/* Stats */}
@@ -595,6 +619,11 @@ function HomeDashboard({
             </div>
           ))}
         </div>
+        {studentsError && (
+          <p className="mb-4 text-sm" role="alert" style={{ color: "#fca5a5" }}>
+            Não foi possível carregar os alunos da escola: {studentsError}
+          </p>
+        )}
 
         {/* Recent students */}
         <div className="rounded-2xl overflow-hidden mb-4 sm:mb-6" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.08)" }}>
@@ -626,8 +655,8 @@ function HomeDashboard({
         </div>
 
         {/* Quick actions */}
-        <div className={`grid grid-cols-1 ${canManageStudents ? "sm:grid-cols-2" : ""} gap-3 sm:gap-4`}>
-          {canManageStudents && <button
+        {canManageStudents && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <button
             className="rounded-2xl p-5 flex items-center justify-between text-left transition-all hover:opacity-90 active:scale-[0.98]"
             style={{ background: "linear-gradient(135deg,rgba(245,196,0,0.12),rgba(245,196,0,0.05))", border: "1px solid rgba(245,196,0,0.2)" }}
             onClick={() => { setSelectedStudentId(null); setActiveView("students-new"); }}>
@@ -638,20 +667,8 @@ function HomeDashboard({
             <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ml-3" style={{ background: "#f5c400" }}>
               <UserPlus className="w-5 h-5" style={{ color: "#1c1c1e" }} />
             </div>
-          </button>}
-          <button
-            className="rounded-2xl p-5 flex items-center justify-between text-left transition-all hover:opacity-90 active:scale-[0.98]"
-            style={{ background: "linear-gradient(135deg,rgba(96,165,250,0.12),rgba(96,165,250,0.05))", border: "1px solid rgba(96,165,250,0.2)" }}
-            onClick={() => setActiveView("adaptar")}>
-            <div>
-              <h3 className="font-semibold text-sm mb-0.5" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Adaptar exercício</h3>
-              <p className="text-xs" style={{ color: "#9a9a9e" }}>Envie uma imagem para a IA adaptar</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ml-3" style={{ background: "#3b82f6" }}>
-              <Wand2 className="w-5 h-5" style={{ color: "#ffffff" }} />
-            </div>
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -1650,13 +1667,47 @@ export default function App() {
   const [schoolsLoading, setSchoolsLoading] = useState(false);
   const [schoolsError, setSchoolsError] = useState("");
   const [activeView, setActiveView] = useState<ActiveView>("home");
-  const [students, setStudents] = useState<Student[]>(mockStudents);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [studentsError, setStudentsError] = useState("");
   const [selectedStudentId, setSelectedStudentId] = useState<number | string | null>(null);
   const [exercises, setExercises] = useState<ExerciseRecord[]>(mockExercises);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null;
   const canManageUsers = user?.roleCode === "SchoolAdmin" || user?.roleCode === "SystemAdmin";
+
+  useEffect(() => {
+    if (!authSession || !user?.schoolId) {
+      setStudents([]);
+      setStudentsLoading(false);
+      setStudentsError("");
+      return;
+    }
+
+    let isActive = true;
+    setStudentsLoading(true);
+    setStudentsError("");
+
+    void listStudents(user.schoolId, authSession.accessToken)
+      .then((result) => {
+        if (isActive) {
+          setStudents(result
+            .filter((student) => student.schoolId === user.schoolId)
+            .map(mapStudentResponse));
+        }
+      })
+      .catch((requestError) => {
+        if (!isActive) return;
+        setStudents([]);
+        setStudentsError(requestError instanceof Error ? requestError.message : "Não foi possível carregar os alunos.");
+      })
+      .finally(() => {
+        if (isActive) setStudentsLoading(false);
+      });
+
+    return () => { isActive = false; };
+  }, [authSession, user?.schoolId]);
 
   const handleLogin = (session: LoginResponse) => {
     try {
@@ -1854,7 +1905,15 @@ export default function App() {
 
         <main className="flex-1 flex flex-col overflow-hidden" style={{ background: "#1c1c1e" }}>
           <div className="flex-1 flex overflow-hidden">
-            {activeView === "home" && <HomeDashboard students={students} setActiveView={setActiveView} setSelectedStudentId={setSelectedStudentId} canManageStudents={canManageUsers} />}
+            {activeView === "home" && <HomeDashboard
+              students={students}
+              setActiveView={setActiveView}
+              setSelectedStudentId={setSelectedStudentId}
+              canManageStudents={canManageUsers}
+              userName={user?.name || "Professor(a)"}
+              studentsLoading={studentsLoading}
+              studentsError={studentsError}
+            />}
             {activeView === "students-list" && <StudentList students={students} setActiveView={setActiveView} setSelectedStudentId={setSelectedStudentId} canManageStudents={canManageUsers} />}
             {activeView === "students-new" && canManageUsers && <StudentForm
               student={{}}
