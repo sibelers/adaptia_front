@@ -89,6 +89,13 @@ interface UserSession {
   avatar: string;
 }
 
+interface BnccSkill {
+  stage: string;
+  grade: string;
+  subject: string;
+  position: string;
+}
+
 type ActiveView =
   | "home"
   | "students-list"
@@ -104,6 +111,8 @@ interface ExerciseRecord {
   studentName: string | null;
   studentAvatar: string | null;
   neurodivergence: string[];
+  exerciseType?: "activity" | "assessment";
+  bnccSkills?: BnccSkill[];
   originalName: string;
   originalPreview: string | null;
   adaptedAt: string;
@@ -1072,7 +1081,7 @@ function StudentList({
 // ─── Adaptar View ─────────────────────────────────────────────────────────────
 
 type AdaptarStep = "config" | "processing" | "result";
-type AdaptarMode = "student" | "neurodivergence";
+type ExerciseType = "activity" | "assessment";
 
 function AdaptarView({
   students, onAdaptationComplete,
@@ -1081,9 +1090,12 @@ function AdaptarView({
   onAdaptationComplete: (record: ExerciseRecord) => void;
 }) {
   const [step, setStep] = useState<AdaptarStep>("config");
-  const [mode, setMode] = useState<AdaptarMode>("student");
   const [selectedStudentId, setSelectedStudentId] = useState<number | string | null>(null);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [exerciseType, setExerciseType] = useState<ExerciseType>("activity");
+  const [bnccSkills, setBnccSkills] = useState<BnccSkill[]>([
+    { stage: "", grade: "", subject: "", position: "" },
+  ]);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -1091,8 +1103,31 @@ function AdaptarView({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null;
-  const canSend = imageFile !== null && (mode === "student" ? selectedStudentId !== null : selectedTags.length > 0);
-  const toggleTag = (tag: string) => setSelectedTags((p) => p.includes(tag) ? p.filter((t) => t !== tag) : [...p, tag]);
+  const filteredStudents = students.filter((student) =>
+    student.name.toLocaleLowerCase().includes(studentSearch.trim().toLocaleLowerCase())
+  );
+  const skillsComplete = bnccSkills.every((skill) =>
+    skill.stage.trim() !== "" &&
+    skill.grade.trim() !== "" &&
+    skill.subject.trim() !== "" &&
+    skill.position.trim() !== ""
+  );
+  const canSend = imageFile !== null && selectedStudentId !== null && skillsComplete;
+  const updateBnccSkill = (index: number, field: keyof BnccSkill, value: string) => {
+    setBnccSkills((skills) => skills.map((skill, skillIndex) =>
+      skillIndex === index ? { ...skill, [field]: value } : skill
+    ));
+  };
+  const addBnccSkill = () => {
+    if (bnccSkills.length < 3) {
+      setBnccSkills((skills) => [...skills, { stage: "", grade: "", subject: "", position: "" }]);
+    }
+  };
+  const removeBnccSkill = (index: number) => {
+    if (bnccSkills.length > 1) {
+      setBnccSkills((skills) => skills.filter((_, skillIndex) => skillIndex !== index));
+    }
+  };
   const handleFile = (file: File) => {
     if (!file.type.startsWith("image/")) return;
     setImageFile(file);
@@ -1121,20 +1156,43 @@ function AdaptarView({
         clearInterval(interval);
         setTimeout(() => {
           const endTime = new Date().toISOString();
-          const tags = mode === "student" && selectedStudent ? selectedStudent.neurodivergence : selectedTags;
+          const tags = selectedStudent?.neurodivergence ?? [];
           const strategy = tags.includes("TDAH") || tags.includes("Dislexia") ? "Fragmentação de tarefas · Suporte visual"
             : tags.includes("TEA (Nível 1)") || tags.includes("TEA (Nível 2)") ? "Sequenciamento claro · Instruções objetivas"
             : tags.includes("Altas Habilidades") ? "Aprofundamento · Questões de extensão adicionadas"
             : "Linguagem simplificada · Espaçamento ampliado";
-          onAdaptationComplete({ id: Date.now(), createdAt: startTime, studentName: selectedStudent?.name ?? null, studentAvatar: selectedStudent?.avatar ?? null, neurodivergence: tags, originalName: imageFile?.name ?? "exercicio.jpg", originalPreview: imagePreview, adaptedAt: endTime, status: "completed", strategy, duration: "4.5 seg" });
+          onAdaptationComplete({
+            id: Date.now(),
+            createdAt: startTime,
+            studentName: selectedStudent?.name ?? null,
+            studentAvatar: selectedStudent?.avatar ?? null,
+            neurodivergence: tags,
+            exerciseType,
+            bnccSkills,
+            originalName: imageFile?.name ?? "exercicio.jpg",
+            originalPreview: imagePreview,
+            adaptedAt: endTime,
+            status: "completed",
+            strategy,
+            duration: "4.5 seg",
+          });
           setStep("result");
         }, 600);
       }
     }, 900);
   };
 
-  const handleReset = () => { setStep("config"); setImageFile(null); setImagePreview(null); setSelectedStudentId(null); setSelectedTags([]); setProcessingStep(0); };
-  const adaptedContext = mode === "student" && selectedStudent ? selectedStudent.neurodivergence : selectedTags;
+  const handleReset = () => {
+    setStep("config");
+    setImageFile(null);
+    setImagePreview(null);
+    setSelectedStudentId(null);
+    setStudentSearch("");
+    setExerciseType("activity");
+    setBnccSkills([{ stage: "", grade: "", subject: "", position: "" }]);
+    setProcessingStep(0);
+  };
+  const adaptedContext = selectedStudent?.neurodivergence ?? [];
 
   // ── Config ─────────────────────────────────────────────────────────────────
   if (step === "config") {
@@ -1156,59 +1214,44 @@ function AdaptarView({
                 </div>
               </div>
               <div className="p-4 sm:p-6 space-y-4">
-                {/* Toggle */}
-                <div className="flex gap-1.5 p-1 rounded-xl" style={{ background: "#323236" }}>
-                  {([{ id: "student" as AdaptarMode, icon: User, label: "Aluno" }, { id: "neurodivergence" as AdaptarMode, icon: Brain, label: "Diagnóstico" }] as const).map(({ id, icon: Icon, label }) => (
-                    <button key={id} onClick={() => { setMode(id); setSelectedStudentId(null); setSelectedTags([]); }}
-                      className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all"
-                      style={{ background: mode === id ? "#f5c400" : "transparent", color: mode === id ? "#1c1c1e" : "#9a9a9e" }}>
-                      <Icon className="w-4 h-4" />{label}
-                    </button>
-                  ))}
-                </div>
-
                 {/* Student list */}
-                {mode === "student" && (
-                  <div className="space-y-2">
-                    {students.map((s) => {
-                      const active = selectedStudentId === s.id;
-                      return (
-                        <button key={s.id} onClick={() => setSelectedStudentId(s.id)}
-                          className="w-full flex items-center gap-3 p-3 sm:p-4 rounded-xl text-left transition-all"
-                          style={{ background: active ? "rgba(245,196,0,0.12)" : "#323236", border: active ? "1.5px solid rgba(245,196,0,0.4)" : "1.5px solid transparent" }}>
-                          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0"
-                            style={{ background: active ? "linear-gradient(135deg,#f5c400,#e6a800)" : "#4a4a50", color: active ? "#1c1c1e" : "#9a9a9e" }}>
-                            {s.avatar}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold truncate" style={{ color: "#f0ede6" }}>{s.name}</p>
-                            <p className="text-xs mt-0.5 truncate" style={{ color: "#9a9a9e" }}>{s.grade} · {s.neurodivergence.join(", ")}</p>
-                          </div>
-                          {active && <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#f5c400" }} />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Tags */}
-                {mode === "neurodivergence" && (
-                  <div>
-                    <p className="text-xs mb-3" style={{ color: "#9a9a9e" }}>Selecione um ou mais diagnósticos:</p>
-                    <div className="flex flex-wrap gap-2">
-                      {neurodivergenceOptions.map((tag) => {
-                        const active = selectedTags.includes(tag);
-                        return (
-                          <button key={tag} onClick={() => toggleTag(tag)}
-                            className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
-                            style={{ background: active ? "rgba(245,196,0,0.2)" : "#323236", color: active ? "#f5c400" : "#9a9a9e", border: active ? "1px solid rgba(245,196,0,0.4)" : "1px solid rgba(245,196,0,0.05)" }}>
-                            {active && "✓ "}{tag}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#9a9a9e" }} />
+                  <input
+                    type="search"
+                    value={studentSearch}
+                    onChange={(event) => setStudentSearch(event.target.value)}
+                    placeholder="Pesquisar aluno pelo nome..."
+                    aria-label="Pesquisar aluno pelo nome"
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl text-sm outline-none"
+                    style={{ background: "#323236", border: "1px solid rgba(245,196,0,0.1)", color: "#f0ede6" }}
+                  />
+                </div>
+                <div className="space-y-2">
+                  {filteredStudents.map((s) => {
+                    const active = selectedStudentId === s.id;
+                    return (
+                      <button key={s.id} onClick={() => setSelectedStudentId(s.id)}
+                        className="w-full flex items-center gap-3 p-3 sm:p-4 rounded-xl text-left transition-all"
+                        style={{ background: active ? "rgba(245,196,0,0.12)" : "#323236", border: active ? "1.5px solid rgba(245,196,0,0.4)" : "1.5px solid transparent" }}>
+                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0"
+                          style={{ background: active ? "linear-gradient(135deg,#f5c400,#e6a800)" : "#4a4a50", color: active ? "#1c1c1e" : "#9a9a9e" }}>
+                          {s.avatar}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold truncate" style={{ color: "#f0ede6" }}>{s.name}</p>
+                          <p className="text-xs mt-0.5 truncate" style={{ color: "#9a9a9e" }}>{s.grade} · {s.neurodivergence.join(", ")}</p>
+                        </div>
+                        {active && <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#f5c400" }} />}
+                      </button>
+                    );
+                  })}
+                  {filteredStudents.length === 0 && (
+                    <p className="py-3 text-center text-sm" style={{ color: "#9a9a9e" }}>
+                      Nenhum aluno encontrado.
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1217,6 +1260,79 @@ function AdaptarView({
               <div className="px-4 sm:px-6 py-3 sm:py-4" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ background: "#f5c400", color: "#1c1c1e" }}>2</span>
+                  <h3 className="font-semibold text-sm" style={{ color: "#f0ede6" }}>Qual tipo de exercício?</h3>
+                </div>
+              </div>
+              <div className="p-4 sm:p-6">
+                <div className="flex gap-1.5 p-1 rounded-xl" style={{ background: "#323236" }}>
+                  {([
+                    { id: "activity" as ExerciseType, label: "Atividade", icon: FileText },
+                    { id: "assessment" as ExerciseType, label: "Avaliação", icon: ClipboardList },
+                  ]).map(({ id, label, icon: Icon }) => (
+                    <button key={id} type="button" onClick={() => setExerciseType(id)}
+                      className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all"
+                      style={{ background: exerciseType === id ? "#f5c400" : "transparent", color: exerciseType === id ? "#1c1c1e" : "#9a9a9e" }}>
+                      <Icon className="w-4 h-4" />{label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Step 3 */}
+            <div className="rounded-2xl overflow-hidden" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.1)" }}>
+              <div className="px-4 sm:px-6 py-3 sm:py-4" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
+                <div className="flex items-center gap-2">
+                  <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ background: "#f5c400", color: "#1c1c1e" }}>3</span>
+                  <h3 className="font-semibold text-sm" style={{ color: "#f0ede6" }}>Quais serão as habilidades avaliadas nesta atividade?</h3>
+                </div>
+              </div>
+              <div className="p-4 sm:p-6 space-y-3">
+                {bnccSkills.map((skill, index) => (
+                  <div key={index} className="rounded-xl p-3 sm:p-4" style={{ background: "#323236", border: "1px solid rgba(245,196,0,0.08)" }}>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+                      {([
+                        { field: "stage" as keyof BnccSkill, label: "Etapa", placeholder: "EF" },
+                        { field: "grade" as keyof BnccSkill, label: "Ano ou bloco de ano", placeholder: "69" },
+                        { field: "subject" as keyof BnccSkill, label: "Componente curricular", placeholder: "MA" },
+                        { field: "position" as keyof BnccSkill, label: "Posição da Habilidade", placeholder: "01" },
+                      ]).map(({ field, label, placeholder }) => (
+                        <label key={field} className="block">
+                          <span className="block text-xs mb-1.5" style={{ color: "#9a9a9e" }}>{label}</span>
+                          <input
+                            value={skill[field]}
+                            onChange={(e) => updateBnccSkill(index, field, e.target.value)}
+                            placeholder={placeholder}
+                            className="w-full px-3 py-2.5 rounded-lg text-sm outline-none"
+                            style={{ background: "#28282c", color: "#f0ede6", border: "1px solid rgba(245,196,0,0.12)" }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {bnccSkills.length > 1 && (
+                      <button type="button" onClick={() => removeBnccSkill(index)}
+                        className="mt-3 text-xs font-medium"
+                        style={{ color: "#ef4444" }}>
+                        Remover habilidade
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {bnccSkills.length < 3 && (
+                  <button type="button" onClick={addBnccSkill}
+                    className="w-full py-2.5 rounded-xl text-sm font-medium transition-all"
+                    style={{ background: "rgba(245,196,0,0.08)", color: "#f5c400", border: "1px dashed rgba(245,196,0,0.25)" }}>
+                    + Inserir nova habilidade
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Step 4 */}
+            <div className="rounded-2xl overflow-hidden" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.1)" }}>
+              <div className="px-4 sm:px-6 py-3 sm:py-4" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
+                <div className="flex items-center gap-2">
+                  <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ background: "#f5c400", color: "#1c1c1e" }}>4</span>
                   <h3 className="font-semibold text-sm" style={{ color: "#f0ede6" }}>Envie a imagem do exercício</h3>
                 </div>
               </div>
@@ -1282,7 +1398,7 @@ function AdaptarView({
           </div>
           <h2 className="text-lg sm:text-xl font-bold mb-2" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Adaptando exercício...</h2>
           <p className="text-sm mb-6 sm:mb-8" style={{ color: "#9a9a9e" }}>
-            A IA está reformulando o conteúdo{mode === "student" && selectedStudent ? ` para ${selectedStudent.name}` : ""}
+            A IA está reformulando o conteúdo{selectedStudent ? ` para ${selectedStudent.name}` : ""}
           </p>
           <div className="space-y-2 sm:space-y-3 text-left">
             {processingSteps.map((label, idx) => {
@@ -1316,7 +1432,7 @@ function AdaptarView({
             </div>
             <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>
               Para: <span style={{ color: "#f5c400" }}>
-                {mode === "student" && selectedStudent ? `${selectedStudent.name} · ${adaptedContext.join(", ")}` : adaptedContext.join(", ")}
+                {selectedStudent ? `${selectedStudent.name} · ${adaptedContext.join(", ")}` : adaptedContext.join(", ")}
               </span>
             </p>
           </div>
