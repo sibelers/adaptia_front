@@ -597,10 +597,10 @@ function HomeDashboard({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-3xl mx-auto">
         <div className="grid grid-cols-2 sm:grid-cols-8 gap-3 sm:gap-4 mb-6 sm:mb-8">
           <div className="col-span-2 sm:col-span-8 flex flex-col justify-center">
-            <h1 className="text-2xl sm:text-3xl font-bold mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>
+            <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>
               Olá, {userName}! 👋
             </h1>
             <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>
@@ -643,7 +643,6 @@ function HomeDashboard({
         <div className="rounded-2xl overflow-hidden mb-4 sm:mb-6" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.08)" }}>
           <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
             <h3 className="font-semibold text-sm sm:text-base" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Alunos Recentes</h3>
-            <button onClick={() => setActiveView("students-list")} className="text-xs font-medium hover:opacity-70" style={{ color: "#f5c400" }}>Ver todos</button>
           </div>
           <div className="max-h-[216px] overflow-y-auto dark-scrollbar">
           {students.map((student, idx) => (
@@ -735,15 +734,15 @@ function StudentForm({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-      <div className="max-w-2xl mx-auto">
+      <div className="max-w-3xl mx-auto">
         {/* Header */}
-        <div className="flex items-start justify-between mb-6 sm:mb-8 gap-3">
+        <div className="flex items-start justify-between mb-5 sm:mb-8 gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <button onClick={onCancel} className="sm:hidden w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ color: "#9a9a9e", background: "#28282c" }}>
                 <ArrowLeft className="w-4 h-4" />
               </button>
-              <h1 className="text-xl sm:text-2xl font-bold truncate" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>
+              <h1 className="text-xl sm:text-2xl font-bold truncate mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>
                 {isNew ? "Novo Aluno" : form.name}
               </h1>
             </div>
@@ -937,13 +936,13 @@ function TeacherRegistrationForm({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-      <div className="max-w-2xl mx-auto">
-        <div className="flex items-center gap-3 mb-6 sm:mb-8">
+      <div className="max-w-3xl mx-auto">
+        <div className="flex items-center gap-3 mb-5 sm:mb-8">
           <button onClick={onCancel} className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ color: "#9a9a9e", background: "#28282c" }} aria-label="Voltar">
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Cadastrar Professor</h1>
+            <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Cadastrar Professor</h1>
             <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>Dados de acesso e atuação</p>
           </div>
         </div>
@@ -1205,9 +1204,9 @@ function AdaptarView({
   if (step === "config") {
     return (
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <div className="max-w-2xl mx-auto">
-          <div className="mb-6 sm:mb-8">
-            <h1 className="text-xl sm:text-2xl font-bold mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Adaptar Exercício</h1>
+        <div className="max-w-3xl mx-auto">
+          <div className="mb-5 sm:mb-8">
+            <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Adaptar Exercício</h1>
             <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>Envie uma imagem com o exercício e a IA irá adaptá-lo para o perfil selecionado.</p>
           </div>
 
@@ -1430,12 +1429,12 @@ function AdaptarView({
   // ── Result ─────────────────────────────────────────────────────────────────
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-3xl mx-auto">
         <div className="flex items-start justify-between mb-5 sm:mb-8 gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: "#34d399" }} />
-              <h1 className="text-lg sm:text-2xl font-bold" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Exercício Adaptado</h1>
+              <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Exercício Adaptado</h1>
             </div>
             <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>
               Para: <span style={{ color: "#f5c400" }}>
@@ -1585,9 +1584,9 @@ function FeedbackView({ exercises }: { exercises: ExerciseRecord[] }) {
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-      <div className="max-w-2xl mx-auto">
-        <div className="mb-6 sm:mb-8">
-          <h1 className="text-xl sm:text-2xl font-bold mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Feedback</h1>
+      <div className="max-w-3xl mx-auto">
+        <div className="mb-5 sm:mb-8">
+          <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Feedback</h1>
           <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>Envie observações sobre os materiais que você adaptou.</p>
         </div>
 
@@ -1850,17 +1849,22 @@ function ExercisesView({
   );
 
   return (
-    <div className="flex-1 flex overflow-hidden relative">
+    <div className={selected
+      ? "flex-1 flex overflow-hidden relative"
+      : "flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"}>
       {/* List panel */}
       <div
-        className="flex flex-col overflow-hidden flex-shrink-0"
-        style={{ width: selected ? undefined : "100%", minWidth: 0, flex: selected ? "0 0 360px" : "1 1 auto", maxWidth: selected ? 400 : undefined }}
+        className={[
+          "flex flex-col overflow-hidden",
+          selected ? "flex-shrink-0" : "w-full max-w-3xl mx-auto",
+        ].join(" ")}
+        style={{ minWidth: 0, flex: selected ? "0 0 360px" : "none", maxWidth: selected ? 400 : 768, width: selected ? undefined : "100%" }}
       >
         {/* List header */}
-        <div className="p-4 sm:p-5 flex-shrink-0" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
+        <div className="pb-3 sm:pb-4 flex-shrink-0" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
           <div className="flex items-center justify-between mb-3 sm:mb-4">
             <div>
-              <h1 className="text-lg sm:text-xl font-bold" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Exercícios</h1>
+              <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Exercícios</h1>
               <p className="text-xs mt-0.5" style={{ color: "#9a9a9e" }}>{completed} concluídos{failed > 0 ? ` · ${failed} com erro` : ""}</p>
             </div>
             <button onClick={() => setActiveView("adaptar")}
