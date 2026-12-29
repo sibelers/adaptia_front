@@ -1,3 +1,29 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+/* Consistent dark scrollbar for scrollable record lists. */
+.dark-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a50 #28282c;
+}
+
+.dark-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-track {
+  background: #28282c;
+  border-radius: 999px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb {
+  background: #4a4a50;
+  border: 2px solid #28282c;
+  border-radius: 999px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #626268;
+}

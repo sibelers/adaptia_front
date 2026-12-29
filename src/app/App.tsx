@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { ImageWithFallback } from "@/app/components/figma/ImageWithFallback";
 import { createStudent, createTeacher, getSchool, listSchools, listStudents, login, logout, refreshSession, type CreateStudentRequest, type CreateTeacherRequest, type LoginResponse, type SchoolResponse, type StudentResponse } from "@/app/api";
+import { Toaster, toast } from "sonner";
 import logoImg from "@/imports/logo_AdaptIA-1.jpg";
 import {
   Users,
@@ -36,6 +37,8 @@ import {
   Tag,
   Menu,
   ArrowLeft,
+  MessageSquareText,
+  Send,
 } from "lucide-react";
 
 // ─── Logo ─────────────────────────────────────────────────────────────────────
@@ -103,7 +106,8 @@ type ActiveView =
   | "students-detail"
   | "teacher-new"
   | "adaptar"
-  | "exercises";
+  | "exercises"
+  | "feedback";
 
 interface ExerciseRecord {
   id: number;
@@ -124,13 +128,13 @@ interface ExerciseRecord {
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
 const mockExercises: ExerciseRecord[] = [
-  { id: 1, createdAt: "2025-08-12T08:14:00", studentName: "Lucas Ferreira", studentAvatar: "LF", neurodivergence: ["TDAH", "Dislexia"], originalName: "lista_matematica_7ano.jpg", originalPreview: null, adaptedAt: "2025-08-12T08:14:52", status: "completed", strategy: "Fragmentação de tarefas · Suporte visual", duration: "52 seg" },
-  { id: 2, createdAt: "2025-08-11T14:30:00", studentName: "Beatriz Santos", studentAvatar: "BS", neurodivergence: ["TEA (Nível 1)"], originalName: "prova_portugues_6ano.png", originalPreview: null, adaptedAt: "2025-08-11T14:31:10", status: "completed", strategy: "Sequenciamento claro · Instruções objetivas", duration: "1 min 10 seg" },
-  { id: 3, createdAt: "2025-08-11T09:05:00", studentName: null, studentAvatar: null, neurodivergence: ["Dislexia", "Discalculia"], originalName: "exercicio_ciencias_8ano.jpg", originalPreview: null, adaptedAt: "2025-08-11T09:05:48", status: "completed", strategy: "Fonte ampliada · Espaçamento 2× · Ícones de apoio", duration: "48 seg" },
-  { id: 4, createdAt: "2025-08-10T16:22:00", studentName: "Pedro Almeida", studentAvatar: "PA", neurodivergence: ["Dislexia", "Discalculia"], originalName: "atividade_historia_8ano.png", originalPreview: null, adaptedAt: "2025-08-10T16:23:05", status: "completed", strategy: "Suporte visual aumentado · Glossário lateral", duration: "1 min 05 seg" },
-  { id: 5, createdAt: "2025-08-09T11:45:00", studentName: "Sofia Lima", studentAvatar: "SL", neurodivergence: ["TDAH"], originalName: "prova_matematica_7ano_2.jpg", originalPreview: null, adaptedAt: "2025-08-09T11:46:18", status: "completed", strategy: "Quebra em etapas curtas · Timer visual sugerido", duration: "1 min 18 seg" },
-  { id: 6, createdAt: "2025-08-08T10:00:00", studentName: null, studentAvatar: null, neurodivergence: ["Altas Habilidades"], originalName: "desafio_logica_avancado.png", originalPreview: null, adaptedAt: "2025-08-08T10:01:02", status: "completed", strategy: "Aprofundamento · Questões de extensão adicionadas", duration: "1 min 02 seg" },
-  { id: 7, createdAt: "2025-08-07T08:55:00", studentName: "Lucas Ferreira", studentAvatar: "LF", neurodivergence: ["TDAH", "Dislexia"], originalName: "lista_verbos_7ano.jpg", originalPreview: null, adaptedAt: "2025-08-07T08:56:30", status: "failed", strategy: "—", duration: "—" },
+  { id: 1, createdAt: "2025-08-12T08:14:00", studentName: "Lucas Ferreira", studentAvatar: "LF", neurodivergence: ["TDAH", "Dislexia"], exerciseType: "activity", originalName: "lista_matematica_7ano.jpg", originalPreview: null, adaptedAt: "2025-08-12T08:14:52", status: "completed", strategy: "Fragmentação de tarefas · Suporte visual", duration: "52 seg" },
+  { id: 2, createdAt: "2025-08-11T14:30:00", studentName: "Beatriz Santos", studentAvatar: "BS", neurodivergence: ["TEA (Nível 1)"], exerciseType: "assessment", originalName: "prova_portugues_6ano.png", originalPreview: null, adaptedAt: "2025-08-11T14:31:10", status: "completed", strategy: "Sequenciamento claro · Instruções objetivas", duration: "1 min 10 seg" },
+  { id: 3, createdAt: "2025-08-11T09:05:00", studentName: null, studentAvatar: null, neurodivergence: ["Dislexia", "Discalculia"], exerciseType: "activity", originalName: "exercicio_ciencias_8ano.jpg", originalPreview: null, adaptedAt: "2025-08-11T09:05:48", status: "completed", strategy: "Fonte ampliada · Espaçamento 2× · Ícones de apoio", duration: "48 seg" },
+  { id: 4, createdAt: "2025-08-10T16:22:00", studentName: "Pedro Almeida", studentAvatar: "PA", neurodivergence: ["Dislexia", "Discalculia"], exerciseType: "activity", originalName: "atividade_historia_8ano.png", originalPreview: null, adaptedAt: "2025-08-10T16:23:05", status: "completed", strategy: "Suporte visual aumentado · Glossário lateral", duration: "1 min 05 seg" },
+  { id: 5, createdAt: "2025-08-09T11:45:00", studentName: "Sofia Lima", studentAvatar: "SL", neurodivergence: ["TDAH"], exerciseType: "assessment", originalName: "prova_matematica_7ano_2.jpg", originalPreview: null, adaptedAt: "2025-08-09T11:46:18", status: "completed", strategy: "Quebra em etapas curtas · Timer visual sugerido", duration: "1 min 18 seg" },
+  { id: 6, createdAt: "2025-08-08T10:00:00", studentName: null, studentAvatar: null, neurodivergence: ["Altas Habilidades"], exerciseType: "activity", originalName: "desafio_logica_avancado.png", originalPreview: null, adaptedAt: "2025-08-08T10:01:02", status: "completed", strategy: "Aprofundamento · Questões de extensão adicionadas", duration: "1 min 02 seg" },
+  { id: 7, createdAt: "2025-08-07T08:55:00", studentName: "Lucas Ferreira", studentAvatar: "LF", neurodivergence: ["TDAH", "Dislexia"], exerciseType: "activity", originalName: "lista_verbos_7ano.jpg", originalPreview: null, adaptedAt: "2025-08-07T08:56:30", status: "failed", strategy: "—", duration: "—" },
 ];
 
 const mockActivityAdaptedCount = 24;
@@ -509,6 +513,7 @@ function Sidebar({
           {canManageUsers && nav("teacher-new", <UserPlus className="w-4 h-4 flex-shrink-0" />, "Professores")}
           {nav("adaptar", <Wand2 className="w-4 h-4 flex-shrink-0" />, "Adaptar")}
           {nav("exercises", <ClipboardList className="w-4 h-4 flex-shrink-0" />, "Exercícios", exerciseCount)}
+          {nav("feedback", <MessageSquareText className="w-4 h-4 flex-shrink-0" />, "Feedback")}
         </nav>
 
         <div className="p-4" style={{ borderTop: "1px solid rgba(245,196,0,0.08)" }}>
@@ -640,7 +645,8 @@ function HomeDashboard({
             <h3 className="font-semibold text-sm sm:text-base" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Alunos Recentes</h3>
             <button onClick={() => setActiveView("students-list")} className="text-xs font-medium hover:opacity-70" style={{ color: "#f5c400" }}>Ver todos</button>
           </div>
-          {students.slice(0, 4).map((student, idx) => (
+          <div className="max-h-[216px] overflow-y-auto dark-scrollbar">
+          {students.map((student, idx) => (
             <div key={student.id}
               className="flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3 sm:py-4 cursor-pointer transition-colors hover:bg-white/5"
               style={{ borderBottom: idx < 3 ? "1px solid rgba(245,196,0,0.05)" : "none" }}
@@ -661,6 +667,7 @@ function HomeDashboard({
               <ChevronRight className="w-4 h-4 flex-shrink-0" style={{ color: "#4a4a50" }} />
             </div>
           ))}
+          </div>
         </div>
 
         {/* Quick actions */}
@@ -1028,7 +1035,7 @@ function StudentList({
             style={{ background: "#28282c", border: "1.5px solid rgba(245,196,0,0.1)", color: "#f0ede6" }} />
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 max-h-[216px] overflow-y-auto pr-1 dark-scrollbar">
           {filtered.map((student) => (
             <div key={student.id}
               className="rounded-2xl p-4 sm:p-5 flex items-center gap-3 sm:gap-4 cursor-pointer transition-all hover:bg-white/5 active:scale-[0.99]"
@@ -1227,7 +1234,7 @@ function AdaptarView({
                     style={{ background: "#323236", border: "1px solid rgba(245,196,0,0.1)", color: "#f0ede6" }}
                   />
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2 max-h-[216px] overflow-y-auto pr-1 dark-scrollbar">
                   {filteredStudents.map((s) => {
                     const active = selectedStudentId === s.id;
                     return (
@@ -1475,7 +1482,7 @@ function AdaptarView({
                   <p className="text-xs sm:text-sm font-bold" style={{ color: "#f0ede6" }}>Exercício Adaptado — AdaptIA</p>
                 </div>
                 {adaptedContext.includes("Dislexia") || adaptedContext.includes("TDAH") ? (
-                  <div className="space-y-2">
+                  <div className="space-y-2 max-h-[216px] overflow-y-auto pr-1 dark-scrollbar">
                     <div className="p-3 rounded-lg" style={{ background: "rgba(245,196,0,0.06)", border: "1px solid rgba(245,196,0,0.1)" }}>
                       <p className="text-xs font-semibold mb-1" style={{ color: "#f5c400" }}>✦ Instrução simplificada</p>
                       <p className="text-sm" style={{ color: "#f0ede6", lineHeight: 2 }}>Leia com atenção. <strong>Responda uma questão por vez.</strong></p>
@@ -1529,6 +1536,168 @@ function AdaptarView({
               </div>
             ))}
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Feedback View ────────────────────────────────────────────────────────────
+
+function FeedbackView({ exercises }: { exercises: ExerciseRecord[] }) {
+  const [search, setSearch] = useState("");
+  const [exerciseType, setExerciseType] = useState<"all" | "activity" | "assessment">("all");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [observations, setObservations] = useState("");
+
+  const adaptedExercises = exercises.filter((exercise) => exercise.status === "completed");
+  const filteredExercises = adaptedExercises.filter((exercise) => {
+    const matchesSearch =
+      exercise.originalName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) ||
+      (exercise.studentName ?? "").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) ||
+      exercise.neurodivergence.some((item) =>
+        item.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+      );
+    const matchesType =
+      exerciseType === "all" ||
+      exercise.exerciseType === exerciseType ||
+      (!exercise.exerciseType &&
+        (exerciseType === "assessment"
+          ? exercise.originalName.toLocaleLowerCase().includes("prova")
+          : !exercise.originalName.toLocaleLowerCase().includes("prova")));
+    return matchesSearch && matchesType;
+  });
+  const selectedExercise = adaptedExercises.find((exercise) => exercise.id === selectedId) ?? null;
+
+  const handleSend = () => {
+    if (!selectedExercise || !observations.trim()) return;
+    toast.success("Feedback enviado com sucesso!", {
+      description: `Observações sobre "${selectedExercise.originalName}" foram enviadas ao desenvolvedor.`,
+      style: {
+        background: "#20382c",
+        border: "1px solid rgba(52,211,153,0.65)",
+        color: "#ecfdf5",
+      },
+    });
+    setSelectedId(null);
+    setObservations("");
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className="max-w-2xl mx-auto">
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-xl sm:text-2xl font-bold mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Feedback</h1>
+          <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>Envie observações sobre os materiais que você adaptou.</p>
+        </div>
+
+        <div className="space-y-4 sm:space-y-6">
+          <div className="rounded-2xl overflow-hidden" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.1)" }}>
+            <div className="px-4 sm:px-6 py-3 sm:py-4" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
+              <div className="flex items-center gap-2">
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ background: "#f5c400", color: "#1c1c1e" }}>1</span>
+                <h3 className="font-semibold text-sm" style={{ color: "#f0ede6" }}>Selecione o material adaptado</h3>
+              </div>
+            </div>
+            <div className="p-4 sm:p-6 space-y-4">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#9a9a9e" }} />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Pesquisar material adaptado..."
+                  aria-label="Pesquisar material adaptado"
+                  className="w-full pl-10 pr-3 py-2.5 rounded-xl text-sm outline-none"
+                  style={{ background: "#323236", border: "1px solid rgba(245,196,0,0.1)", color: "#f0ede6" }}
+                />
+              </div>
+
+              <div className="flex gap-1.5 p-1 rounded-xl" style={{ background: "#323236" }}>
+                {([
+                  { id: "all" as const, label: "Todos" },
+                  { id: "activity" as const, label: "Atividade" },
+                  { id: "assessment" as const, label: "Avaliação" },
+                ]).map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setExerciseType(id)}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all"
+                    style={{ background: exerciseType === id ? "#f5c400" : "transparent", color: exerciseType === id ? "#1c1c1e" : "#9a9a9e" }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2 max-h-[216px] overflow-y-auto pr-1 dark-scrollbar">
+                {filteredExercises.map((exercise) => {
+                  const active = selectedId === exercise.id;
+                  const typeLabel =
+                    exercise.exerciseType === "assessment" ||
+                    (!exercise.exerciseType && exercise.originalName.toLocaleLowerCase().includes("prova"))
+                      ? "Avaliação"
+                      : "Atividade";
+                  return (
+                    <button
+                      key={exercise.id}
+                      type="button"
+                      onClick={() => setSelectedId(exercise.id)}
+                      className="w-full flex items-center gap-3 p-3 sm:p-4 rounded-xl text-left transition-all"
+                      style={{ background: active ? "rgba(245,196,0,0.12)" : "#323236", border: active ? "1.5px solid rgba(245,196,0,0.4)" : "1.5px solid transparent" }}
+                    >
+                      <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                        style={{ background: active ? "linear-gradient(135deg,#f5c400,#e6a800)" : "#4a4a50", color: active ? "#1c1c1e" : "#9a9a9e" }}>
+                        {typeLabel === "Avaliação" ? <ClipboardList className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold truncate" style={{ color: "#f0ede6" }}>{exercise.originalName}</p>
+                        <p className="text-xs mt-0.5 truncate" style={{ color: "#9a9a9e" }}>
+                          {typeLabel}{exercise.studentName ? ` · ${exercise.studentName}` : ` · ${exercise.neurodivergence.join(", ")}`}
+                        </p>
+                      </div>
+                      {active && <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#f5c400" }} />}
+                    </button>
+                  );
+                })}
+                {filteredExercises.length === 0 && (
+                  <p className="py-3 text-center text-sm" style={{ color: "#9a9a9e" }}>
+                    Nenhum material adaptado encontrado.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl overflow-hidden" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.1)" }}>
+            <div className="px-4 sm:px-6 py-3 sm:py-4" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
+              <div className="flex items-center gap-2">
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ background: "#f5c400", color: "#1c1c1e" }}>2</span>
+                <h3 className="font-semibold text-sm" style={{ color: "#f0ede6" }}>Escreva suas observações</h3>
+              </div>
+            </div>
+            <div className="p-4 sm:p-6">
+              <textarea
+                value={observations}
+                onChange={(event) => setObservations(event.target.value)}
+                placeholder="Conte o que funcionou bem, o que poderia melhorar ou relate um problema..."
+                rows={6}
+                className="w-full resize-y px-3.5 py-3 rounded-xl text-sm outline-none"
+                style={{ background: "#323236", border: "1px solid rgba(245,196,0,0.1)", color: "#f0ede6", lineHeight: 1.6 }}
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSend}
+            disabled={!selectedExercise || !observations.trim()}
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+            style={{ background: "#3b82f6", color: "#ffffff" }}
+          >
+            <Send className="w-4 h-4" /> Enviar feedback
+          </button>
         </div>
       </div>
     </div>
@@ -1718,7 +1887,7 @@ function ExercisesView({
         </div>
 
         {/* Items */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="max-h-[216px] overflow-y-auto dark-scrollbar">
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center px-6">
               <ClipboardList className="w-10 h-10 mb-3" style={{ color: "#4a4a50" }} />
@@ -2056,12 +2225,26 @@ export default function App() {
             )}
             {activeView === "adaptar" && <AdaptarView students={students} onAdaptationComplete={(r) => setExercises((p) => [r, ...p])} />}
             {activeView === "exercises" && <ExercisesView exercises={exercises} setActiveView={setActiveView} />}
+            {activeView === "feedback" && <FeedbackView exercises={exercises} />}
           </div>
 
           {/* Bottom nav — mobile only */}
           <BottomNav activeView={activeView} setActiveView={setActiveView} setSelectedStudentId={setSelectedStudentId} exerciseCount={exerciseCount} />
         </main>
       </div>
+      <Toaster
+        theme="dark"
+        richColors
+        closeButton
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: "#20382c",
+            border: "1px solid rgba(52,211,153,0.65)",
+            color: "#ecfdf5",
+          },
+        }}
+      />
     </div>
   );
 }
