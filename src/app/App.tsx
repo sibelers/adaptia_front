@@ -643,6 +643,15 @@ function HomeDashboard({
         <div className="rounded-2xl overflow-hidden mb-4 sm:mb-6" style={{ background: "#28282c", border: "1px solid rgba(245,196,0,0.08)" }}>
           <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4" style={{ borderBottom: "1px solid rgba(245,196,0,0.08)" }}>
             <h3 className="font-semibold text-sm sm:text-base" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Alunos Recentes</h3>
+            {canManageStudents && <button
+              type="button"
+              aria-label="Cadastrar novo aluno"
+              title="Cadastrar novo aluno"
+              onClick={() => { setSelectedStudentId(null); setActiveView("students-new"); }}
+              className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-white/10"
+              style={{ color: "#f5c400" }}>
+              <UserPlus className="w-4 h-4" />
+            </button>}
           </div>
           <div className="max-h-[216px] overflow-y-auto dark-scrollbar">
           {students.map((student, idx) => (
@@ -669,21 +678,6 @@ function HomeDashboard({
           </div>
         </div>
 
-        {/* Quick actions */}
-        {canManageStudents && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <button
-            className="rounded-2xl p-5 flex items-center justify-between text-left transition-all hover:opacity-90 active:scale-[0.98]"
-            style={{ background: "linear-gradient(135deg,rgba(245,196,0,0.12),rgba(245,196,0,0.05))", border: "1px solid rgba(245,196,0,0.2)" }}
-            onClick={() => { setSelectedStudentId(null); setActiveView("students-new"); }}>
-            <div>
-              <h3 className="font-semibold text-sm mb-0.5" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Novo aluno</h3>
-              <p className="text-xs" style={{ color: "#9a9a9e" }}>Cadastre um perfil de aluno</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ml-3" style={{ background: "#f5c400" }}>
-              <UserPlus className="w-5 h-5" style={{ color: "#1c1c1e" }} />
-            </div>
-          </button>
-        </div>}
       </div>
     </div>
   );
@@ -692,14 +686,13 @@ function HomeDashboard({
 // ─── Student Form ─────────────────────────────────────────────────────────────
 
 function StudentForm({
-  student, onSave, onCancel, onDelete, isNew, inline = false, schoolId, schools = [], canSelectSchool = false, schoolsLoading = false, schoolsError = "",
+  student, onSave, onCancel, onDelete, isNew, schoolId, schools = [], canSelectSchool = false, schoolsLoading = false, schoolsError = "",
 }: {
   student: Partial<Student> & { schoolId?: string };
   onSave: (data: Partial<Student> & { schoolId?: string }) => Promise<void> | void;
   onCancel: () => void;
   onDelete?: () => void;
   isNew: boolean;
-  inline?: boolean;
   schoolId?: string;
   schools?: SchoolResponse[];
   canSelectSchool?: boolean;
@@ -746,8 +739,8 @@ function StudentForm({
   const onBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => (e.target.style.border = "1.5px solid rgba(245,196,0,0.1)");
 
   return (
-    <div className={inline ? "mb-5 sm:mb-6" : "flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"}>
-      <div className={inline ? "" : "max-w-3xl mx-auto"}>
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+      <div className="max-w-3xl mx-auto">
         {/* Header */}
         <div className="flex items-start justify-between mb-5 sm:mb-8 gap-3">
           <div className="min-w-0">
@@ -1008,22 +1001,14 @@ function TeacherRegistrationForm({
 // ─── Student List ─────────────────────────────────────────────────────────────
 
 function StudentList({
-  students, setActiveView, setSelectedStudentId, canManageStudents, onCreateStudent,
-  schoolId, schools, canSelectSchool, schoolsLoading, schoolsError,
+  students, setActiveView, setSelectedStudentId, canManageStudents,
 }: {
   students: Student[];
   setActiveView: (v: ActiveView) => void;
   setSelectedStudentId: (id: number | string | null) => void;
   canManageStudents: boolean;
-  onCreateStudent: (data: Partial<Student> & { schoolId?: string }) => Promise<void>;
-  schoolId?: string;
-  schools: SchoolResponse[];
-  canSelectSchool: boolean;
-  schoolsLoading: boolean;
-  schoolsError: string;
 }) {
   const [search, setSearch] = useState("");
-  const [showCreateForm, setShowCreateForm] = useState(false);
   const filtered = students.filter((s) =>
     s.name.toLowerCase().includes(search.toLowerCase()) ||
     s.grade.toLowerCase().includes(search.toLowerCase()) ||
@@ -1038,31 +1023,14 @@ function StudentList({
             <h1 className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1" style={{ color: "#f0ede6", fontFamily: "'Outfit', sans-serif" }}>Alunos</h1>
             <p className="text-xs sm:text-sm" style={{ color: "#9a9a9e" }}>{students.length} cadastrado{students.length !== 1 ? "s" : ""}</p>
           </div>
-          {canManageStudents && <button onClick={() => { setSelectedStudentId(null); setShowCreateForm((open) => !open); }}
+          {canManageStudents && <button onClick={() => { setSelectedStudentId(null); setActiveView("students-new"); }}
             className="flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:opacity-90 flex-shrink-0"
             style={{ background: "#f5c400", color: "#1c1c1e" }}>
             <UserPlus className="w-4 h-4" />
-            <span className="hidden sm:inline">{showCreateForm ? "Novo aluno" : "Cadastrar"}</span>
+            <span className="hidden sm:inline">Cadastrar</span>
             <span className="sm:hidden">Novo</span>
           </button>}
         </div>
-
-        {showCreateForm && canManageStudents && <StudentForm
-          student={{}}
-          isNew={true}
-          inline={true}
-          onSave={async (data) => {
-            await onCreateStudent(data);
-            setSelectedStudentId(null);
-            setShowCreateForm(false);
-          }}
-          onCancel={() => setShowCreateForm(false)}
-          schoolId={schoolId}
-          schools={schools}
-          canSelectSchool={canSelectSchool}
-          schoolsLoading={schoolsLoading}
-          schoolsError={schoolsError}
-        />}
 
         <div className="relative mb-4 sm:mb-6">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#9a9a9e" }} />
@@ -2145,7 +2113,7 @@ export default function App() {
     return schoolId;
   };
 
-  const handleSaveStudent = async (data: Partial<Student> & { schoolId?: string }, keepListOpen = false) => {
+  const handleSaveStudent = async (data: Partial<Student> & { schoolId?: string }) => {
     if (selectedStudentId === null && !canCreateStudents) {
       throw new Error("Seu perfil não tem permissão para cadastrar alunos.");
     }
@@ -2191,10 +2159,8 @@ export default function App() {
       avatar: initials,
     };
     setStudents((prev) => [...prev, newStudent]);
-    if (!keepListOpen) {
-      setSelectedStudentId(newStudent.id);
-      setActiveView("students-detail");
-    }
+    setSelectedStudentId(newStudent.id);
+    setActiveView("students-detail");
   };
 
   const handleCreateTeacher = async (payload: CreateTeacherRequest) => {
@@ -2250,18 +2216,12 @@ export default function App() {
               setActiveView={setActiveView}
               setSelectedStudentId={setSelectedStudentId}
               canManageStudents={canCreateStudents}
-              onCreateStudent={(data) => handleSaveStudent(data, true)}
-              schoolId={user?.roleCode === "SystemAdmin" ? undefined : user?.schoolId}
-              schools={schools}
-              canSelectSchool={user?.roleCode === "SystemAdmin"}
-              schoolsLoading={schoolsLoading}
-              schoolsError={schoolsError}
             />}
             {activeView === "students-new" && canCreateStudents && <StudentForm
               student={{}}
               isNew={true}
               onSave={handleSaveStudent}
-              onCancel={() => setActiveView("home")}
+              onCancel={() => setActiveView("students-list")}
               schoolId={user?.roleCode === "SystemAdmin" ? undefined : user?.schoolId}
               schools={schools}
               canSelectSchool={user?.roleCode === "SystemAdmin"}
