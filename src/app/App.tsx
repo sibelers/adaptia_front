@@ -2003,6 +2003,7 @@ export default function App() {
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null;
   const canManageUsers = user?.roleCode === "SchoolAdmin" || user?.roleCode === "SystemAdmin";
+  const canCreateStudents = canManageUsers || user?.roleCode === "Teacher";
 
   useEffect(() => {
     if (!authSession || !user?.schoolId) {
@@ -2134,18 +2135,19 @@ export default function App() {
   };
 
   const resolveSchoolId = (selectedSchoolId?: string) => {
-    const schoolId = user?.roleCode === "SchoolAdmin" ? user.schoolId : selectedSchoolId;
+    const isSystemAdmin = user?.roleCode === "SystemAdmin";
+    const schoolId = isSystemAdmin ? selectedSchoolId : user?.schoolId;
     if (!schoolId) {
-      throw new Error(user?.roleCode === "SchoolAdmin"
-        ? "Esta conta não está vinculada a uma escola."
-        : "Selecione uma escola para continuar.");
+      throw new Error(isSystemAdmin
+        ? "Selecione uma escola para continuar."
+        : "Esta conta não está vinculada a uma escola.");
     }
     return schoolId;
   };
 
   const handleSaveStudent = async (data: Partial<Student> & { schoolId?: string }, keepListOpen = false) => {
-    if (selectedStudentId === null && !canManageUsers) {
-      throw new Error("Apenas administradores escolares podem cadastrar alunos.");
+    if (selectedStudentId === null && !canCreateStudents) {
+      throw new Error("Seu perfil não tem permissão para cadastrar alunos.");
     }
 
     if (selectedStudentId !== null) {
@@ -2238,7 +2240,7 @@ export default function App() {
               students={students}
               setActiveView={setActiveView}
               setSelectedStudentId={setSelectedStudentId}
-              canManageStudents={canManageUsers}
+              canManageStudents={canCreateStudents}
               userName={user?.name || "Professor(a)"}
               studentsLoading={studentsLoading}
               studentsError={studentsError}
@@ -2247,20 +2249,20 @@ export default function App() {
               students={students}
               setActiveView={setActiveView}
               setSelectedStudentId={setSelectedStudentId}
-              canManageStudents={canManageUsers}
+              canManageStudents={canCreateStudents}
               onCreateStudent={(data) => handleSaveStudent(data, true)}
-              schoolId={user?.roleCode === "SchoolAdmin" ? user.schoolId : undefined}
+              schoolId={user?.roleCode === "SystemAdmin" ? undefined : user?.schoolId}
               schools={schools}
               canSelectSchool={user?.roleCode === "SystemAdmin"}
               schoolsLoading={schoolsLoading}
               schoolsError={schoolsError}
             />}
-            {activeView === "students-new" && canManageUsers && <StudentForm
+            {activeView === "students-new" && canCreateStudents && <StudentForm
               student={{}}
               isNew={true}
               onSave={handleSaveStudent}
               onCancel={() => setActiveView("home")}
-              schoolId={user?.roleCode === "SchoolAdmin" ? user.schoolId : undefined}
+              schoolId={user?.roleCode === "SystemAdmin" ? undefined : user?.schoolId}
               schools={schools}
               canSelectSchool={user?.roleCode === "SystemAdmin"}
               schoolsLoading={schoolsLoading}
